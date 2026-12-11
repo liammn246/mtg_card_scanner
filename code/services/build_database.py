@@ -1,7 +1,6 @@
 import requests
 import numpy as np
 import json
-from pathlib import Path
 from scryfall_services import HEADERS, get_bulk_card_data
 from embedding_service import generate_embedding
 from PIL import Image
@@ -51,9 +50,6 @@ def build_database():
 
 if __name__ == "__main__":
     embeddings, metadata = build_database()
-    data_dir = Path(__file__).resolve().parents[2] / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    np.save(data_dir / "card_embeddings.npy", embeddings)
-    with open(data_dir / "card_metadata.json", "w") as f:
+    np.save("data/card_embeddings.npy", embeddings)
+    with open("data/card_metadata.json", "w") as f:
         json.dump(metadata, f, indent=4)
