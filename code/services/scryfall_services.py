@@ -84,6 +84,7 @@ def get_bulk_card_data():
             "set": card["set"],
             "collector_number": card["collector_number"],
             "image_url": image_url,
+            "prices": card.get("prices", {}),
         })
 
     # Current Scryfall bulk files are gzip-compressed JSON Lines.

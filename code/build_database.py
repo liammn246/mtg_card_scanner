@@ -1,9 +1,9 @@
 import requests
 import numpy as np
 import json
+import argparse
 from pathlib import Path
 from services.scryfall_services import HEADERS, get_bulk_card_data
-from services.embedding_service import generate_embedding
 from PIL import Image
 from io import BytesIO
 
@@ -19,10 +19,33 @@ def download_image(image_url):
 
     return image.convert("RGB")
 
-def build_database():
-    """Build card embeddings and corresponding metadata."""
+def build_database(update_embeddings=True):
+    """Build embeddings, or refresh prices without rebuilding them.
+
+    When ``update_embeddings`` is false, refreshes the prices in the existing
+    metadata while preserving its order and contents so it stays aligned with
+    the existing embedding array.
+    """
 
     bulk_cards = get_bulk_card_data()
+
+    if not update_embeddings:
+        metadata_path = DATA_DIR / "card_metadata.json"
+        with open(metadata_path, "r") as f:
+            metadata = json.load(f)
+
+        prices_by_id = {
+            card["scryfall_id"]: card.get("prices", {})
+            for card in bulk_cards
+        }
+        for card in metadata:
+            if card["scryfall_id"] in prices_by_id:
+                card["prices"] = prices_by_id[card["scryfall_id"]]
+
+        return None, metadata
+
+    # Import lazily so a metadata-only refresh does not initialize the model.
+    from services.embedding_service import generate_embedding
 
     embeddings = []
     metadata = []
@@ -42,6 +65,7 @@ def build_database():
                 "set": card["set"],
                 "collector_number": card["collector_number"],
                 "image_url": image_url,
+                "prices": card.get("prices", {}),
             })
 
         except Exception as e:
@@ -52,8 +76,19 @@ def build_database():
     return embeddings, metadata
 
 if __name__ == "__main__":
-    embeddings, metadata = build_database()
+    parser = argparse.ArgumentParser(
+        description="Build or refresh the card database."
+    )
+    parser.add_argument(
+        "--metadata-only",
+        action="store_true",
+        help="Refresh card prices without downloading images or rebuilding embeddings.",
+    )
+    args = parser.parse_args()
+
+    embeddings, metadata = build_database(update_embeddings=not args.metadata_only)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    np.save(DATA_DIR / "card_embeddings.npy", embeddings)
+    if embeddings is not None:
+        np.save(DATA_DIR / "card_embeddings.npy", embeddings)
     with open(DATA_DIR / "card_metadata.json", "w") as f:
         json.dump(metadata, f, indent=4)
