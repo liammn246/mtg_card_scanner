@@ -1,31 +1,16 @@
-import torch
-import torch.nn.functional as F
-from torchvision.models import resnet18, ResNet18_Weights
+import cv2
+import numpy as np
 
-weights = ResNet18_Weights.DEFAULT
-model = resnet18(weights=weights)
-
-# Remove final classification layer
-model.fc = torch.nn.Identity()
-
-# Set model to evaluation mode
-model.eval()
-preprocess = weights.transforms()
-
-def generate_embedding(image):
+def phash(bgr, hash_size=16, hf=4):
     """
-    Generate a 512-dimensional feature vector from a PIL image.
-
-    Args:
-        image: PIL.Image object
-
-    Returns:
-        NumPy array of shape (512,), dtype float32
+    Generates a perceptual hash for an image.
+    Takes a BGR NumPy image, converts it to grayscale, resizes it to 64x64,
+    then computes the DCT (Discrete Cosine Transform) to summarize broad
+    visual patterns. The default settings produce a 256-bit (32-byte) hash.
     """
-    image = image.convert("RGB")
-    image_tensor = preprocess(image)
-    image_tensor = image_tensor.unsqueeze(0)
-    with torch.inference_mode():
-        embedding = model(image_tensor)
-    embedding = F.normalize(embedding, p=2, dim=1)
-    return embedding.squeeze(0).numpy()
+    n = hash_size * hf
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    gray = cv2.resize(gray, (n, n), interpolation=cv2.INTER_AREA)
+    dct = cv2.dct(np.float32(gray) / 255.0)[:hash_size, :hash_size]
+    median = np.median(dct)
+    return np.packbits(dct > median).flatten()

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from PIL import Image
 
-from services.embedding_service import generate_embedding
+from services.embedding_service import phash
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CODE_DIR = Path(__file__).resolve().parent
@@ -14,17 +14,18 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 
 @lru_cache(maxsize=1)
 def load_database():
-    """Load the embeddings and their aligned metadata once per run."""
-    embeddings = np.load(CODE_DIR / "data" / "card_embeddings.npy")
-    with open(CODE_DIR / "data" / "card_metadata.json", "r") as f:
+    # TEMPORARILY USING LOTR
+    """Load perceptual hashes and their aligned metadata once per run."""
+    hashes = np.load(CODE_DIR / "data" / "card_hashes_ltr.npy")
+    with open(CODE_DIR / "data" / "card_metadata_ltr.json", "r") as f:
         metadata = json.load(f)
-    return embeddings, metadata
+    return hashes, metadata
 
 
 def recognize_card(image_path, top_k=5):
 
-    # Load database embeddings
-    embeddings, metadata = load_database()
+    # Load database hashes
+    hashes, metadata = load_database()
 
     # Load photograph
     image_path = Path(image_path)
@@ -32,15 +33,15 @@ def recognize_card(image_path, top_k=5):
         image_path = Path(__file__).resolve().parent / image_path
     image = Image.open(image_path).convert("RGB")
 
-    # Generate embedding for photograph
-    query_embedding = generate_embedding(image)
+    # PIL images are RGB; phash expects an OpenCV-style BGR array.
+    bgr_image = np.asarray(image)[:, :, ::-1].copy()
+    query_hash = phash(bgr=bgr_image)
 
-    # Calculate cosine similarity
-    # Assumes all embeddings are L2-normalized
-    similarities = embeddings @ query_embedding
+    # Hamming distance counts differing bits; lower means more similar.
+    distances = np.unpackbits(np.bitwise_xor(hashes, query_hash), axis=1).sum(axis=1)
 
-    # Find top K matches
-    top_indices = np.argsort(similarities)[::-1][:top_k]
+    # Find the hashes with the fewest differing bits.
+    top_indices = np.argsort(distances)[:top_k]
 
     results = []
 
@@ -51,7 +52,7 @@ def recognize_card(image_path, top_k=5):
             "name": card["name"],
             "set": card["set"],
             "collector_number": card["collector_number"],
-            "similarity": float(similarities[index])
+            "similarity": float(1 - distances[index] / (query_hash.size * 8))
         })
 
     return results
