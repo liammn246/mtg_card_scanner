@@ -7,15 +7,16 @@ from PIL import Image
 from services.embedding_service import generate_embedding
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-IMAGE_DIR = Path(__file__).resolve().parent / "images"
+CODE_DIR = Path(__file__).resolve().parent
+IMAGE_DIR = CODE_DIR / "images"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 
 
 @lru_cache(maxsize=1)
 def load_database():
     """Load the embeddings and their aligned metadata once per run."""
-    embeddings = np.load(PROJECT_ROOT / "data" / "card_embeddings.npy")
-    with open(PROJECT_ROOT / "data" / "card_metadata.json", "r") as f:
+    embeddings = np.load(CODE_DIR / "data" / "card_embeddings.npy")
+    with open(CODE_DIR / "data" / "card_metadata.json", "r") as f:
         metadata = json.load(f)
     return embeddings, metadata
 
